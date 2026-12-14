@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#07130f">
+<title>CYBER FORCE: OPERATION SHADOW</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#07130f;color:#eafff4;font-family:Arial,sans-serif;touch-action:none}canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none}.top{display:flex;justify-content:space-between;gap:8px;padding:10px}.panel{background:#061b14ed;border:1px solid #45ffad99;border-radius:9px;padding:9px 11px;font-size:11px;box-shadow:0 0 15px #00ff8830}.brand{font-weight:900;color:#53ffb0;letter-spacing:1px;font-size:12px}
+#mission{position:absolute;top:62px;left:10px;width:min(215px,58vw);line-height:1.45}#mission b{color:#58ffb4}
+#hint{position:absolute;top:54%;left:50%;transform:translate(-50%,-50%);font-size:12px;text-align:center;text-shadow:0 2px 5px #000}#cross{position:absolute;top:50%;left:50%;width:10px;height:10px;transform:translate(-50%,-50%);border:1px solid #baffd9;border-radius:50%}
+#controls{position:absolute;bottom:13px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:end}
+#stick{width:108px;height:108px;border:2px solid #62ffb588;border-radius:50%;background:#052a1dbb;position:relative;pointer-events:auto;touch-action:none}#knob{position:absolute;left:31px;top:31px;width:42px;height:42px;border-radius:50%;background:#4dffad99;border:2px solid #a0ffd0}
+.actions{display:flex;gap:7px;pointer-events:auto;align-items:end}button{border:1px solid #54ffb0;background:#07442f;color:#eafff4;border-radius:8px;padding:12px 10px;font-size:11px;font-weight:800}button:active{background:#54ffb0;color:#03130c}#interact{display:none}
+#modal{display:none;position:fixed;inset:0;z-index:5;background:#000c;align-items:center;justify-content:center;padding:14px}.window{width:min(460px,100%);max-height:88vh;overflow:auto;background:#071a12;border:1px solid #55ffb1;border-radius:13px;padding:17px;box-shadow:0 0 35px #00ff8840}.window h2{font-size:18px;color:#59ffb2;margin:0 0 8px}.window p{font-size:13px;line-height:1.5;color:#c6e4d4}
+.row{display:flex;gap:8px;flex-wrap:wrap}.tile{flex:1;min-width:105px;background:#0b291d;border:1px solid #286b4b;border-radius:8px;padding:10px;font-size:12px}#log{height:78px;overflow:auto;background:#020b07;border:1px solid #194d34;border-radius:7px;padding:8px;font:11px monospace;color:#8fffc0;line-height:1.5}#body{margin:12px 0}#close{width:100%;margin-top:10px}#toast{display:none;position:absolute;bottom:135px;left:50%;transform:translateX(-50%);background:#041b11;border:1px solid #55ffb1;border-radius:8px;padding:9px 12px;font-size:11px;white-space:nowrap}.small{font-size:10px;color:#9ebdad}
+@media(max-width:380px){.panel{font-size:10px;padding:7px}#mission{width:165px}button{padding:10px 7px;font-size:10px}#stick{width:98px;height:98px}#knob{left:27px;top:27px}}
+</style>
+</head>
+<body>
+<div id="hud">
+ <div class="top">
+  <div class="panel"><div class="brand">CYBER FORCE</div>OPERATION SHADOW<br><span id="level">LEVEL 01</span> · <span id="xp">0 XP</span></div>
+  <div class="panel" style="text-align:right">TEAM <span id="teamCount">4/4</span><br>CASE <span id="caseStatus">OPEN</span></div>
+ </div>
+ <div id="mission" class="panel"><b>YOU: TEAM LEADER / HACKER</b><br>Philippine-inspired city<br><br><b>CASE 001: NIGHT ATTACK</b><br>Call your four teammates to the briefing room. Lead the meeting, then investigate the fictional incident.<br><br><span id="objective" class="small">OBJECTIVE: Press CALL TEAM.</span></div>
+ <div id="cross"></div><div id="hint"></div><div id="toast"></div>
+ <div id="controls"><div id="stick"><div id="knob"></div></div><div class="actions"><button id="call">CALL TEAM</button><button id="interact">INTERACT</button><button id="run">RUN</button></div></div>
+</div>
+<div id="modal"><div class="window"><h2 id="modalTitle">CYBER FORCE</h2><p id="modalText"></p><div id="body"></div><div id="log">[CYBER FORCE] Local simulation ready.</div><button id="close">CLOSE</button></div></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from "three";
+// Fictional game world. CCTV, suspects, agents and evidence are simulated.
+const $=id=>document.getElementById(id);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x9dbec1);scene.fog=new THREE.Fog(0x9dbec1,35,115);
+const camera=new THREE.PerspectiveCamera(74,innerWidth/innerHeight,.1,180);
+const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:"low-power"});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.25));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;document.body.prepend(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xe4f7ff,0x42533c,2));const sun=new THREE.DirectionalLight(0xffe5c4,2);sun.position.set(-25,35,20);scene.add(sun);
+const mat=(c,r=.85,e=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,emissive:e});
+const M={grass:mat(0x47734b),road:mat(0x303a3a),side:mat(0xb5aa91),roof:mat(0x48584d),glass:mat(0x28515a,.35),dark:mat(0x1c2925),green:mat(0x06442f,.5,0x00a45c),screen:mat(0x031b13,.3,0x007b48),skin:mat(0xc58d68),black:mat(0x20282a)};
+function box(x,y,z,w,h,d,m,parent=scene){let o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);parent.add(o);return o}
+function cyl(x,y,z,r1,r2,h,m,parent=scene){let o=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,8),m);o.position.set(x,y,z);parent.add(o);return o}
+function makeSign(text){let c=document.createElement("canvas");c.width=512;c.height=128;let x=c.getContext("2d");x.fillStyle="#03170f";x.fillRect(0,0,512,128);x.strokeStyle="#4dffae";x.lineWidth=5;x.strokeRect(3,3,506,122);x.fillStyle="#d8ffea";x.font="bold 38px Arial";x.textAlign="center";x.fillText(text,256,78);let s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c)}));s.scale.set(5,.9,1);return s}
+box(0,-.35,0,150,.6,150,M.grass);box(0,-.02,0,13,.12,145,M.road);box(0,.01,0,1.8,.13,145,mat(0x626966));
+for(let z=-68;z<72;z+=9)box(0,.09,z,.15,.025,4,mat(0xe5d7a3));box(-7.2,.04,0,1,.15,145,M.side);box(7.2,.04,0,1,.15,145,M.side);box(0,.04,-7.5,145,.15,1,M.side);box(0,.04,7.5,145,.15,1,M.side);
+function building(x,z,w,d,h,color,label){let g=new THREE.Group();scene.add(g);box(x,h/2,z,w,h,d,mat(color),g);box(x,h+.08,z,w+.25,.16,d+.25,M.roof,g);box(x-w*.18,.95,z+d/2+.02,.8,1.9,.08,mat(0x563c2d),g);for(let a=-1;a<=1;a++)box(x+a*1.2,h*.65,z+d/2+.03,.7,.62,.06,M.glass,g);let s=makeSign(label);s.position.set(x,h+1,z+d/2+.2);s.scale.set(Math.min(w,6),.75,1);g.add(s)}
+building(-18,-17,12,12,7,0xd6b98b,"SARI-SARI STORE");building(18,-17,12,12,8,0xd1d5ca,"BARANGAY HALL");building(-19,16,13,12,8,0xb5c5b1,"COMMUNITY CLINIC");building(19,17,13,12,10,0xc9a38c,"CYBER CAFE");building(-35,-5,11,12,6,0xc7a66e,"RESIDENCE");building(35,-5,11,12,7,0x9db8b4,"RESIDENCE");building(-36,25,12,13,8,0xd8c3a2,"HOME");building(36,25,12,13,8,0xc9b6a2,"HOME");
+box(0,.12,-34,35,.2,25,mat(0x657a64));building(0,-39,20,12,8,0x465c55,"CYBER FORCE HQ");
+const hqLabel=makeSign("CYBER FORCE • HEADQUARTERS");hqLabel.position.set(0,9,-32.7);hqLabel.scale.set(9,1.5,1);scene.add(hqLabel);
+// Meeting room, visible through open-front layout.
+box(0,.08,-27,13,.16,8,mat(0x263b31));box(0,.65,-29,7,.18,1.5,M.dark);
+const screen=box(0,2.1,-30,4.2,2.1,.12,M.green);box(0,2.1,-29.91,3.8,1.7,.025,M.screen);
+const board=makeSign("CASE BRIEFING ROOM");board.position.set(0,3.6,-29.8);board.scale.set(5,1,1);scene.add(board);
+const terminals=[];
+function terminal(x,z,id,title){box(x,.75,z,1.8,.15,.85,M.dark);box(x,1.55,z-.25,.12,.6,.12,M.black);box(x,1.85,z-.28,1.45,.9,.12,M.green);box(x,1.85,z-.2,1.25,.68,.025,M.screen);let s=makeSign("E • "+title);s.position.set(x,2.9,z-.3);s.scale.set(3.4,.65,1);scene.add(s);terminals.push({x,z,id,title})}
+terminal(-2.6,-26,"case","CASE FILE");terminal(0,-26,"cctv","CCTV ANALYSIS");terminal(2.6,-26,"forensics","FORENSICS");
+function palm(x,z){cyl(x,2,z,.22,.28,4,mat(0x76553a));for(let i=0;i<6;i++){let a=i*Math.PI/3;let l=box(x+Math.cos(a),4,z+Math.sin(a),2.1,.09,.28,mat(0x28643a));l.rotation.y=-a}}
+for(let x=-48;x<=48;x+=12){palm(x,-48);palm(x,48)}for(let z=-42;z<=42;z+=14){palm(-48,z);palm(48,z)}
+function vehicle(x,z,color){let g=new THREE.Group();g.position.set(x,0,z);scene.add(g);box(0,.65,0,3.8,1.05,1.8,mat(color),g);box(-.1,1.35,0,2,.65,1.55,M.glass,g);for(let wx of [-1.2,1.2])for(let wz of [-.95,.95])cyl(wx,.35,wz,.38,.38,.22,M.black,g).rotation.z=Math.PI/2}
+vehicle(-10,-10,0x285e81);vehicle(11,11,0xb9b8aa);vehicle(27,-1,0x8e3b32);
+// You are the player hacker; four NPC teammates are summoned to the briefing room.
+const teamData=[{name:"MAYA",role:"Cyber Analyst",x:-4.5,z:-33,color:0x277b59,line:"Checking the network logs..."},{name:"JONAS",role:"Lead Investigator",x:-1.5,z:-33,color:0x344f78,line:"I am reviewing the case timeline."},{name:"LIA",role:"Digital Forensics",x:1.5,z:-33,color:0x875b9c,line:"Recovering deleted files now..."},{name:"RAFA",role:"Field Operative",x:4.5,z:-33,color:0x8a6336,line:"Scene team standing by."}];
+const team=[];
+// Four detailed human-shaped agents seated at individual computer workstations.
+const clothMats=[mat(0x277b59),mat(0x344f78),mat(0x875b9c),mat(0x8a6336)];
+function capsuleBetween(a,b,r,m,parent){const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),v=B.clone().sub(A);const mesh=new THREE.Mesh(new THREE.CylinderGeometry(r,r,v.length(),10),m);mesh.position.copy(A.add(B).multiplyScalar(.5));mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),v.normalize());parent.add(mesh);return mesh}
+function speechSprite(text){const c=document.createElement('canvas');c.width=512;c.height=150;const ctx=c.getContext('2d');const texture=new THREE.CanvasTexture(c);const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:false}));sprite.scale.set(3.8,1.12,1);sprite.userData.setText=(message)=>{ctx.clearRect(0,0,512,150);ctx.fillStyle='rgba(4,20,16,.94)';ctx.strokeStyle='#65ffc0';ctx.lineWidth=6;ctx.beginPath();ctx.roundRect(8,8,496,124,22);ctx.fill();ctx.stroke();ctx.fillStyle='#65ffc0';ctx.font='bold 25px Arial';ctx.fillText(text.toUpperCase(),26,43);ctx.fillStyle='#ffffff';ctx.font='24px Arial';let words=message.split(' '),line='',y=80;for(const word of words){const test=line+word+' ';if(ctx.measureText(test).width>450){ctx.fillText(line,26,y);line=word+' ';y+=29}else line=test}ctx.fillText(line,26,y);texture.needsUpdate=true};sprite.userData.setText(d.name,text);return sprite}
+function makeNPC(d,i){
+ let g=new THREE.Group();g.position.set(d.x,0,d.z);scene.add(g);const skin=mat(0xb87955),shirt=clothMats[i],pants=mat(i===1?0x182a42:0x26302d),shoe=mat(0x171b1b),hair=mat(i===2?0x211a18:0x29211c);
+ // seated legs, shoes, torso, neck and natural-sized head
+ capsuleBetween([-.16,.72,0],[-.28,.25,.38],.105,pants,g);capsuleBetween([.16,.72,0],[.28,.25,.38],.105,pants,g);
+ box(-.28,.16,.48,.25,.14,.42,shoe,g);box(.28,.16,.48,.25,.14,.42,shoe,g);
+ const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.27,.55,4,10),shirt);torso.position.set(0,1.13,-.02);torso.rotation.x=-.12;g.add(torso);
+ cyl(0,1.57,0,.09,.1,.18,skin,g);
+ const head=new THREE.Mesh(new THREE.SphereGeometry(.235,18,14),skin);head.position.set(0,1.83,.02);g.add(head);
+ const hairCap=new THREE.Mesh(new THREE.SphereGeometry(.24,16,10,0,Math.PI*2,0,Math.PI*.55),hair);hairCap.position.set(0,1.91,.005);g.add(hairCap);
+ for(const side of [-1,1]){let ear=new THREE.Mesh(new THREE.SphereGeometry(.045,8,8),skin);ear.position.set(side*.23,1.82,.02);g.add(ear);let eye=new THREE.Mesh(new THREE.SphereGeometry(.025,8,8),mat(0x171717));eye.position.set(side*.085,1.85,.23);g.add(eye)}
+ // bent arms reaching the keyboard; upper arms animate while typing
+ const arms=[];for(const side of [-1,1]){let pivot=new THREE.Group();pivot.position.set(side*.27,1.36,0);g.add(pivot);capsuleBetween([0,0,0],[side*.12,-.24,.2],.085,shirt,pivot);capsuleBetween([side*.12,-.24,.2],[side*.12,-.52,.43],.065,skin,pivot);let hand=new THREE.Mesh(new THREE.SphereGeometry(.075,8,8),skin);hand.position.set(side*.12,-.52,.43);pivot.add(hand);arms.push(pivot)}
+ // desk, monitor, keyboard and mouse with a live green terminal display
+ box(0,1.02,.95,1.65,.12,.78,mat(0x332d27),g);box(0,1.68,1.18,.88,.62,.09,mat(0x171f20),g);box(0,1.68,1.125,.78,.5,.018,mat(0x062b20,.25,0x00b76a),g);
+ for(let k=0;k<5;k++)box(-.29+k*.14,1.76,1.113,.09,.018,.008,mat(0x39ff9c,.3,0x0b7a43),g);
+ box(0,1.1,.61,.65,.035,.25,mat(0xb9c2b8),g);box(.55,1.1,.62,.12,.04,.18,mat(0x161616),g);
+ let bubble=speechSprite(d.line);bubble.position.set(0,2.75,.05);g.add(bubble);
+ let tag=makeSign(d.name+" • "+d.role);tag.position.set(0,2.35,-.1);tag.scale.set(2.8,.45,1);g.add(tag);
+ team.push({group:g,data:d,called:false,arms,bubble,phase:Math.random()*6.28,baseLine:d.line});
+}
+teamData.forEach(makeNPC);
+const clues=[{x:25,z:7,label:"Footprint clue",found:false},{x:28,z:10,label:"Dropped phone",found:false},{x:22,z:12,label:"Witness note",found:false}];
+for(const c of clues){let m=new THREE.Mesh(new THREE.OctahedronGeometry(.35),mat(0xffc34d,.5,0x8a4b00));m.position.set(c.x,.7,c.z);scene.add(m);c.mesh=m;let t=makeSign("EVIDENCE");t.position.set(c.x,1.5,c.z);t.scale.set(1.7,.45,1);scene.add(t)}
+const player={x:0,z:-20,speed:4.8};camera.position.set(0,1.7,-20);
+let yaw=0,pitch=0,joyX=0,joyY=0,stickOn=false,running=false,looking=false,lastX=0,lastY=0;
+const stick=$("stick"),knob=$("knob");
+function moveStick(e){let r=stick.getBoundingClientRect(),dx=e.clientX-r.left-r.width/2,dy=e.clientY-r.top-r.height/2,s=Math.min(1,48/(Math.hypot(dx,dy)||1));joyX=dx*s/48;joyY=dy*s/48;knob.style.transform=`translate(${joyX*34}px,${joyY*34}px)`}
+stick.addEventListener("pointerdown",e=>{stickOn=true;stick.setPointerCapture(e.pointerId);moveStick(e)});stick.addEventListener("pointermove",e=>{if(stickOn)moveStick(e)});function resetStick(){stickOn=false;joyX=joyY=0;knob.style.transform="translate(0,0)"}stick.addEventListener("pointerup",resetStick);stick.addEventListener("pointercancel",resetStick);
+renderer.domElement.addEventListener("pointerdown",e=>{looking=true;lastX=e.clientX;lastY=e.clientY});renderer.domElement.addEventListener("pointermove",e=>{if(!looking)return;yaw-=(e.clientX-lastX)*.004;pitch=THREE.MathUtils.clamp(pitch-(e.clientY-lastY)*.004,-1.05,1.05);lastX=e.clientX;lastY=e.clientY});renderer.domElement.addEventListener("pointerup",()=>looking=false);renderer.domElement.addEventListener("pointercancel",()=>looking=false);
+$("run").addEventListener("pointerdown",()=>running=true);$("run").addEventListener("pointerup",()=>running=false);$("run").addEventListener("pointercancel",()=>running=false);
+let xp=Number(localStorage.getItem("cf_xp")||0),meetingDone=localStorage.getItem("cf_meeting")==="yes",caseSolved=localStorage.getItem("cf_case001")==="yes",clueCount=Number(localStorage.getItem("cf_clues")||0),selected=null,activeTarget=null;
+const log=$("log");function writeLog(t){log.innerHTML+="<br>› "+t;log.scrollTop=log.scrollHeight}function toast(t){$("toast").textContent=t;$("toast").style.display="block";setTimeout(()=>$("toast").style.display="none",1800)}
+function hud(){ $("xp").textContent=xp+" XP";$("level").textContent="LEVEL "+String(1+Math.floor(xp/500)).padStart(2,"0");$("caseStatus").textContent=caseSolved?"SOLVED":"OPEN";$("teamCount").textContent=team.filter(t=>t.called).length+"/4"}
+function objective(){ $("objective").textContent=!meetingDone?"OBJECTIVE: Call your team and start the briefing.":!caseSolved?"OBJECTIVE: Review CCTV, forensics and collect 3 clues in the marked area.":"OBJECTIVE: Case 001 solved. Await next operation."}
+hud();objective();
+function openModal(title,desc){$("modalTitle").textContent=title;$("modalText").textContent=desc;$("body").innerHTML="";log.innerHTML="[CYBER FORCE] Secure local game session.";$("modal").style.display="flex"}
+function closeModal(){$("modal").style.display="none";selected=null}
+$("close").onclick=closeModal;
+function btn(label,fn){let b=document.createElement("button");b.textContent=label;b.onclick=fn;return b}
+function callTeam(){
+ team.forEach((t,i)=>{t.called=true;let spots=[[-4.5,-33],[-1.5,-33],[1.5,-33],[4.5,-33]];t.group.position.set(spots[i][0],0,spots[i][1])});
+ hud();toast("Your four teammates are coming to the briefing room.");writeLog("Team call sent to Maya, Jonas, Lia and Rafa.");
+ $("objective").textContent="OBJECTIVE: Go to the briefing table and start the meeting.";
+}
+$("call").onclick=()=>{if(team.every(t=>t.called)){showMeeting()}else{callTeam();openModal("TEAM CALLED","Your four teammates have reported to headquarters. Walk to the briefing table and start the meeting.");$("body").appendChild(btn("START TEAM MEETING",showMeeting));}};
+function showMeeting(){
+ openModal("TEAM BRIEFING • CASE 001","You are the team leader and hacker. Your four teammates gather around the briefing table. Assign each specialist a role before opening the case.");
+ let b=$("body"),r=document.createElement("div");r.className="row";
+ [["MAYA","Cyber analysis: trace the fictional digital trail."],["JONAS","Lead investigation: organize witness statements."],["LIA","Digital forensics: compare simulated CCTV and files."],["RAFA","Field operation: secure the scene and collect clues."]].forEach(a=>{let d=document.createElement("div");d.className="tile";d.innerHTML="<b>"+a[0]+"</b><br>"+a[1];r.appendChild(d)});b.appendChild(r);
+ b.appendChild(btn("CONFIRM BRIEFING",()=>{meetingDone=true;localStorage.setItem("cf_meeting","yes");xp+=100;localStorage.setItem("cf_xp",xp);hud();objective();writeLog("Briefing completed. +100 XP.");closeModal();toast("Meeting complete. New case unlocked.");}));
+}
+function caseFile(){openModal("CASE 001 • NIGHT ATTACK","A fictional report describes an attack near a residence in the city. You lead the investigation. Compare CCTV, device clues and scene evidence. Do not treat a single clue as proof of identity.");let d=document.createElement("div");d.className="tile";d.innerHTML="<b>CASE OBJECTIVES</b><br>1. Review simulated CCTV<br>2. Analyze fictional device evidence<br>3. Collect 3 scene clues<br>4. Submit your conclusion";$("body").appendChild(d);$("body").appendChild(btn("OPEN CASE BOARD",showEvidence))}
+function showCCTV(){openModal("CCTV REVIEW • SIMULATED FEED","CAM 03 — Fictional barangay lane, 21:14. A person in a light jacket passes a parked blue vehicle. The face is obscured. This clue does not identify a person.");let d=document.createElement("div");d.className="tile";d.innerHTML="<b>SIMULATED TIMELINE</b><br>21:08 — Lane quiet<br>21:14 — Unknown figure enters frame<br>21:17 — Vehicle headlights appear<br>21:22 — Figure exits frame";$("body").appendChild(d);$("body").appendChild(btn("SAVE CCTV NOTE",()=>{localStorage.setItem("cf_cctv","yes");writeLog("CCTV note saved to case board.");toast("CCTV note saved")}))}
+function showForensics(){openModal("DIGITAL FORENSICS","A fictional phone backup contains a draft message and partial device log. A partial match is not proof of identity.");let d=document.createElement("div");d.className="tile";d.innerHTML="<b>RECOVERED ITEMS</b><br>Draft: “meet near the old store”<br>Device time: 21:16<br>File integrity: 82%<br>Sender identity: UNKNOWN";$("body").appendChild(d);$("body").appendChild(btn("SAVE FORENSIC REPORT",()=>{localStorage.setItem("cf_forensics","yes");writeLog("Forensic report attached to Case 001.");toast("Forensic report saved")}))}
+function showEvidence(){openModal("CASE EVIDENCE BOARD","Your role is to compare clues carefully. Evidence supports an investigation; it does not automatically prove guilt.");let d=document.createElement("div");d.className="tile";d.innerHTML="CCTV note: "+(localStorage.getItem("cf_cctv")?"SAVED":"PENDING")+"<br>Forensic report: "+(localStorage.getItem("cf_forensics")?"SAVED":"PENDING")+"<br>Scene clues: "+clueCount+"/3";$("body").appendChild(d);$("body").appendChild(btn("SUBMIT INVESTIGATION",()=>{if(localStorage.getItem("cf_cctv")==="yes"&&localStorage.getItem("cf_forensics")==="yes"&&clueCount>=3){caseSolved=true;localStorage.setItem("cf_case001","yes");xp+=500;localStorage.setItem("cf_xp",xp);hud();objective();openModal("CASE 001 SOLVED","Your team assembled the fictional evidence package. The case is closed pending a judge's review. +500 XP.");writeLog("Case 001 completed.");}else{toast("Collect all clues and save both reports first.");writeLog("Investigation incomplete.");}}))}
+function interactTarget(){if(!activeTarget)return;if(activeTarget.id==="case")caseFile();if(activeTarget.id==="cctv")showCCTV();if(activeTarget.id==="forensics")showForensics();if(activeTarget.id==="meeting")showMeeting()}
+$("interact").onclick=interactTarget;
+function nearest(){let best=null,dist=3.2;for(let t of terminals){let d=Math.hypot(player.x-t.x,player.z-t.z);if(d<dist){best=t;dist=d}}if(!meetingDone&&Math.hypot(player.x,player.z+27)<4){best={id:"meeting",title:"TEAM MEETING"};dist=2.5}return best}
+const clock=new THREE.Clock();
+function animate(){requestAnimationFrame(animate);let dt=Math.min(clock.getDelta(),.05);if($("modal").style.display!=="flex"){
+ let f=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),r=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw)),m=new THREE.Vector3();m.addScaledVector(f,-joyY);m.addScaledVector(r,joyX);if(m.length()>0){m.normalize().multiplyScalar(player.speed*(running?1.55:1)*dt);player.x+=m.x;player.z+=m.z}
+ player.x=THREE.MathUtils.clamp(player.x,-65,65);player.z=THREE.MathUtils.clamp(player.z,-65,65);camera.position.set(player.x,1.7,player.z);camera.rotation.order="YXZ";camera.rotation.y=yaw;camera.rotation.x=pitch;
+ activeTarget=nearest();$("interact").style.display=activeTarget?"block":"none";$("hint").textContent=activeTarget?"INTERACT: "+activeTarget.title:"Swipe to look • Joystick to move";
+ for(let i=0;i<team.length;i++){const t=team[i];t.phase+=dt*9;t.arms.forEach((arm,j)=>{arm.rotation.x=Math.sin(t.phase+j*Math.PI)*.12;arm.rotation.z=(j===0?-.08:.08)+Math.sin(t.phase*1.7+j)*.045});t.bubble.position.y=2.75+Math.sin(t.phase*.12)*.035;}
+ for(let c of clues){c.mesh.rotation.y+=dt;if(!c.found&&Math.hypot(player.x-c.x,player.z-c.z)<2){c.found=true;clueCount++;localStorage.setItem("cf_clues",clueCount);c.mesh.visible=false;toast("Evidence collected: "+c.label);writeLog("Scene evidence collected: "+c.label);}}
+ }renderer.render(scene,camera)}
+animate();
+window.addEventListener("resize",()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body></html>
